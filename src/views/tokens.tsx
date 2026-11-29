@@ -72,7 +72,7 @@ export function TokensPage({
                                     return 'claude mcp add --transport http nymph ' + url + ' --header "Authorization: Bearer ' + token + '"';
                                 }
                                 if (this.selectedClientTab === 'codex') {
-                                    return '[mcp_servers.nymph]\nurl = "' + url + '"\nhttp_headers = { Authorization = "Bearer ' + token + '" }';
+                                    return ['[mcp_servers.nymph]', 'url = "' + url + '"', 'http_headers = { Authorization = "Bearer ' + token + '" }'].join('\\n');
                                 }
                                 return JSON.stringify({
                                     mcpServers: {
