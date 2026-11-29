@@ -217,4 +217,29 @@ describe("Route /mcp/tokens & MCP Token Management", () => {
         );
         expect(verifyDeleteRes.status).toBe(404);
     });
+
+    it("should render /mcp/tokens HTML with syntactically valid inline scripts defining app()", async () => {
+        const res = await server.handle(
+            new Request("http://localhost/mcp/tokens", {
+                method: "GET",
+                headers: { Accept: "text/html" },
+            }),
+        );
+        expect(res.status).toBe(200);
+        const html = await res.text();
+        const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+        expect(inlineScripts.length).toBeGreaterThan(0);
+
+        for (const match of inlineScripts) {
+            expect(() => new Function(match[1] ?? "")).not.toThrow();
+        }
+
+        const appScript = inlineScripts[0]?.[1] ?? "";
+        const getApp = new Function(`${appScript}; return app;`);
+        const state = getApp()({
+            saraInteHost: "https://web-tech.tw/sara",
+            baseUrl: "https://web-tech.tw/nymph",
+        });
+        expect(state.saraLoginUrl).toBe("https://web-tech.tw/sara");
+    });
 });
