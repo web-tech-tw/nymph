@@ -10,6 +10,7 @@ import type {
 } from "../types/provider";
 import type { McpProviderParams } from "../types/mcp";
 import { server as defaultServer, type HttpServer } from "../routes";
+import { resolvePublicBaseUrl } from "../routes/oauth";
 import { queryKnowledgeDocuments } from "../agents/tools/knowledge-docs";
 import { queryHackerNews } from "../agents/tools/hacker-news";
 import { findAndTouchMcpToken } from "../databases/models/mcp-token";
@@ -35,12 +36,16 @@ export class McpProvider implements BasePlatformProvider {
         if (!this.enabled) return;
 
         this.#server.all(this.#path, async ({ request, set }) => {
+            const wwwAuthenticate = `Bearer resource_metadata="${resolvePublicBaseUrl(request)}/.well-known/oauth-protected-resource"`;
             const token = this.extractToken(request);
             if (!token) {
                 set.status = 401;
                 return new Response(JSON.stringify({ error: "Unauthorized: Missing MCP authentication token" }), {
                     status: 401,
-                    headers: { "Content-Type": "application/json" },
+                    headers: {
+                        "Content-Type": "application/json",
+                        "WWW-Authenticate": wwwAuthenticate,
+                    },
                 });
             }
 
@@ -49,7 +54,10 @@ export class McpProvider implements BasePlatformProvider {
                 set.status = 401;
                 return new Response(JSON.stringify({ error: "Unauthorized: Invalid MCP authentication token" }), {
                     status: 401,
-                    headers: { "Content-Type": "application/json" },
+                    headers: {
+                        "Content-Type": "application/json",
+                        "WWW-Authenticate": wwwAuthenticate,
+                    },
                 });
             }
 
@@ -59,7 +67,10 @@ export class McpProvider implements BasePlatformProvider {
                 set.status = 401;
                 return new Response(JSON.stringify({ error: "Unauthorized: User profile not found" }), {
                     status: 401,
-                    headers: { "Content-Type": "application/json" },
+                    headers: {
+                        "Content-Type": "application/json",
+                        "WWW-Authenticate": wwwAuthenticate,
+                    },
                 });
             }
 
