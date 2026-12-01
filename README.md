@@ -38,16 +38,27 @@ Nymph is a community-driven senior technical consultant agent service, operated 
 
 Through the Model Context Protocol (MCP) standard, you can integrate Nymph as a remote technical consultant directly into your editor or AI client (such as Antigravity, Claude Code/Desktop, Codex, Cursor, etc.).
 
-#### Step 1: Request an MCP connection token
+Add the Nymph MCP server URL to your client configuration (e.g. `mcp_config.json` or `mcp.json`):
 
-1. Open the token management page of the Nymph service website ([https://web-tech.tw/nymph/mcp/tokens](https://web-tech.tw/nymph/mcp/tokens)).
-2. Click "Sign in with Sara" and log in through the Taiwan Web Technology Promotion Organization's unified Sara identity system.
-3. Enter a token label (e.g. `Cursor IDE` or `My MacBook`) and click "Issue new token".
-4. Copy the generated token.
+```json
+{
+  "mcpServers": {
+    "nymph": {
+      "type": "http",
+      "url": "https://web-tech.tw/nymph/mcp"
+    }
+  }
+}
+```
 
-#### Step 2: Mount Nymph in your tool
+On first connection, Nymph automatically initiates OAuth 2.1 authorization: your browser will open to sign in with Sara and approve access, and an MCP token will be issued automatically for your client. You can view, rotate, or revoke issued tokens anytime at [https://web-tech.tw/nymph/mcp/tokens](https://web-tech.tw/nymph/mcp/tokens).
 
-Taking **Antigravity** as an example, add the Nymph server to your MCP configuration file (such as `mcp_config.json` or `mcp.json`):
+<details>
+<summary>Manual token setup (for clients without OAuth support)</summary>
+
+1. Open the token management page ([https://web-tech.tw/nymph/mcp/tokens](https://web-tech.tw/nymph/mcp/tokens)) and sign in with Sara.
+2. Enter a token label (e.g. `Cursor IDE` or `My MacBook`), click "Issue new token", and copy the generated token.
+3. Add the `Authorization` header to your MCP configuration:
 
 ```json
 {
@@ -63,7 +74,7 @@ Taking **Antigravity** as an example, add the Nymph server to your MCP configura
 }
 ```
 
-#### Step 3: Invoke Nymph tools in your editor
+</details>
 
 Once connected, your AI assistant can directly invoke the following Nymph capabilities in conversation:
 
