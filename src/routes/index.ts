@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { mcpRoutes } from "./mcp";
+import { oauthRoutes } from "./oauth";
 import { knowledgeRoutes } from "./knowledge";
 import { isDatabaseConnected } from "../databases/connection";
 import { getMcpServerStatuses } from "../agents/tools";
@@ -39,8 +40,9 @@ export const server = new Elysia()
             },
         };
     })
+    .use(oauthRoutes)
     .use(mcpRoutes)
     .use(knowledgeRoutes);
 
 export type HttpServer = Elysia<any, any, any, any, any, any, any>;
-export { mcpRoutes };
+export { mcpRoutes, oauthRoutes };
