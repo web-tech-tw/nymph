@@ -103,7 +103,10 @@ Nymph 是一個由社群驅動的資深技術顧問智慧體服務，由臺灣�
 
 ## 自架 Nymph（Self-hosting）
 
-Nymph 以 [MIT License](LICENSE) 開源，歡迎部署專屬於你的實例。
+> 一般使用建議直接接入官方託管的 Nymph 服務（Discord、LINE 或遠端 MCP），並不推薦自行架設。Nymph 以 [MIT License](LICENSE) 開源，以下步驟僅供進階客製部署參考。
+
+<details>
+<summary>展開自架部署步驟（不建議一般使用者自行架設）</summary>
 
 ### 1. 環境需求
 
@@ -169,6 +172,8 @@ bun run start
 docker build -t nymph .
 docker run --env-file .env -p 3000:3000 nymph
 ```
+
+</details>
 
 ---
 
