@@ -103,7 +103,10 @@ Once connected, your AI assistant can directly invoke the following Nymph capabi
 
 ## Self-hosting Nymph
 
-Nymph is open-sourced under the [MIT License](LICENSE) — you are welcome to deploy your own instance.
+> We recommend using the official hosted Nymph service (Discord, LINE, or remote MCP) directly rather than self-hosting. Nymph is open-sourced under the [MIT License](LICENSE) for reference and advanced custom deployments.
+
+<details>
+<summary>Self-hosting instructions (not recommended for general use)</summary>
 
 ### 1. Prerequisites
 
@@ -169,6 +172,8 @@ Or run it with Docker:
 docker build -t nymph .
 docker run --env-file .env -p 3000:3000 nymph
 ```
+
+</details>
 
 ---
 
