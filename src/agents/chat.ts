@@ -10,6 +10,7 @@ import { extractQuickRepliesTag } from "../utils/line-flex";
 
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { getActiveToolRegistry } from "./tools";
+import { listSkills, buildSkillsPrompt } from "../skills/manager";
 
 const CONVERGENCE_SYSTEM_NOTICE =
     "\n\n<system_notice>回覆時限即將到達，請立即停止呼叫任何工具，直接根據目前掌握的資訊整理出完整、精簡且實用的最終回覆。</system_notice>";
@@ -529,7 +530,10 @@ export async function createChatAgent(options?: CreateChatAgentOptions): Promise
 
     const baseInstructions = await loadSettingsInstructions();
     const platformInstructions = getPlatformFormattingInstructions(options?.platformName);
-    const instructions = `${baseInstructions}\n\n${platformInstructions}`;
+    const skillsInstructions = buildSkillsPrompt(listSkills());
+    const instructions = [baseInstructions, skillsInstructions, platformInstructions]
+        .filter(Boolean)
+        .join("\n\n");
 
     const tools = getActiveToolRegistry(options?.sessionId);
 

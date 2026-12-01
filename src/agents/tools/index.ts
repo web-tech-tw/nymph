@@ -4,6 +4,7 @@ import { toolKnowledgeDocs } from "./knowledge-docs";
 import { toolSearchChatHistory } from "./search-chat-history";
 import { toolReadReceivedImage } from "./read-received-image";
 import { toolHackerNews } from "./hacker-news";
+import { toolListSkills, toolReadSkill } from "./skills";
 import { loadMcpTools, closeMcpClients, getMcpServerStatuses, getMcpServerStatus, type McpServerStatus } from "./mcp";
 import {
     toolDiscoverTools,
@@ -18,6 +19,8 @@ export {
     toolSearchChatHistory,
     toolReadReceivedImage,
     toolHackerNews,
+    toolListSkills,
+    toolReadSkill,
     toolDiscoverTools,
     toolGetToolInfo,
     toolInspectMcpServers,
@@ -52,6 +55,8 @@ export const defaultTools: ToolSet = {
     searchChatHistory: toolSearchChatHistory(),
     readReceivedImage: toolReadReceivedImage(),
     hackerNews: toolHackerNews(),
+    listSkills: toolListSkills(),
+    readSkill: toolReadSkill(),
     discoverTools: toolDiscoverTools(() => activeToolRegistry),
     getToolInfo: toolGetToolInfo(() => activeToolRegistry),
     inspectMcpServers: toolInspectMcpServers(),
@@ -72,6 +77,8 @@ export async function getAllTools(
         searchChatHistory: toolSearchChatHistory(),
         readReceivedImage: toolReadReceivedImage(),
         hackerNews: toolHackerNews(),
+        listSkills: toolListSkills(),
+        readSkill: toolReadSkill(),
         discoverTools: toolDiscoverTools(() => activeToolRegistry),
         getToolInfo: toolGetToolInfo(() => activeToolRegistry),
         inspectMcpServers: toolInspectMcpServers(),
