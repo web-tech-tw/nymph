@@ -38,16 +38,27 @@ Nymph 是一個由社群驅動的資深技術顧問智慧體服務，由臺灣�
 
 你可以透過 Model Context Protocol (MCP) 標準，將 Nymph 作為遠端技術顧問直接整合進你的編輯器或 AI 客戶端（如 Antigravity、Claude Code/Desktop、Codex、Cursor 等）。
 
-#### 步驟一：申請 MCP 連線權杖 (Token)
+將 Nymph MCP 伺服器網址加入你的 MCP 設定檔（如 `mcp_config.json` 或 `mcp.json`）：
 
-1. 開啟瀏覽器前往 Nymph 服務網站的權杖管理頁面（[https://web-tech.tw/nymph/mcp/tokens](https://web-tech.tw/nymph/mcp/tokens)）。
-2. 點擊「使用 Sara 登入」，透過臺灣網際網路技術推廣組織的 Sara 統一身分系統完成登入。
-3. 在管理介面中輸入權杖標籤（例如：`Cursor IDE` 或 `My MacBook`），點擊「簽發新權杖」。
-4. 複製產生的專屬權杖金鑰（Token）。
+```json
+{
+  "mcpServers": {
+    "nymph": {
+      "type": "http",
+      "url": "https://web-tech.tw/nymph/mcp"
+    }
+  }
+}
+```
 
-#### 步驟二：在個人工具中掛載 Nymph
+首次連線時，Nymph 會自動觸發 OAuth 2.1 認證：瀏覽器將開啟 Sara 登入與授權頁面，同意後系統會自動為你的客戶端簽發 MCP 權杖。你隨時可以前往 [https://web-tech.tw/nymph/mcp/tokens](https://web-tech.tw/nymph/mcp/tokens) 檢視、輪替或撤銷已簽發的權杖。
 
-以 **Antigravity** 為例，將 Nymph 伺服器資訊加入你的 MCP 設定檔（如 `mcp_config.json` 或 `mcp.json`）：
+<details>
+<summary>手動申請與設定權杖（適用於尚未支援 OAuth 的客戶端）</summary>
+
+1. 前往權杖管理頁面（[https://web-tech.tw/nymph/mcp/tokens](https://web-tech.tw/nymph/mcp/tokens)），點擊「使用 Sara 登入」。
+2. 輸入權杖標籤（例如：`Cursor IDE` 或 `My MacBook`），點擊「簽發新權杖」並複製產生的金鑰。
+3. 在 MCP 設定檔中加上 `Authorization` 標頭：
 
 ```json
 {
@@ -63,7 +74,7 @@ Nymph 是一個由社群驅動的資深技術顧問智慧體服務，由臺灣�
 }
 ```
 
-#### 步驟三：在編輯器中調用 Nymph 工具
+</details>
 
 完成連線後，你的 AI 助手即可在對話中直接調用以下 Nymph 專屬能力：
 
