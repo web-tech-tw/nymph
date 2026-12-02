@@ -28,22 +28,42 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
 
 const PKCE_CHALLENGE_REGEX = /^[A-Za-z0-9_-]{43,128}$/;
 
-export function resolvePublicBaseUrl(request: Request): string {
-    const configured = Bun.env.BASE_URL?.trim();
-    if (configured) {
-        return configured.replace(/\/+$/, "");
-    }
-
+function resolveRequestOrigin(request: Request): string {
     const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
     const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-    if (forwardedProto && forwardedHost) {
-        return `${forwardedProto}://${forwardedHost}`.replace(/\/+$/, "");
+    const hostHeader = request.headers.get("host")?.split(",")[0]?.trim();
+
+    if (forwardedProto && (forwardedHost || hostHeader)) {
+        return `${forwardedProto}://${forwardedHost || hostHeader}`.replace(/\/+$/, "");
     }
 
     try {
-        return new URL(request.url).origin.replace(/\/+$/, "");
+        const parsed = new URL(request.url);
+        const host = forwardedHost || hostHeader || parsed.host;
+        const proto = forwardedProto ? `${forwardedProto}:` : parsed.protocol;
+        return `${proto}//${host}`.replace(/\/+$/, "");
     } catch {
         return "http://localhost";
+    }
+}
+
+export function resolvePublicBaseUrl(request: Request): string {
+    const origin = resolveRequestOrigin(request);
+    const configured = Bun.env.BASE_URL?.trim();
+
+    if (!configured) {
+        return origin;
+    }
+
+    if (/^https?:\/\//i.test(configured)) {
+        return configured.replace(/\/+$/, "");
+    }
+
+    const normalizedPath = configured.startsWith("/") ? configured : `/${configured}`;
+    try {
+        return new URL(normalizedPath, `${origin}/`).href.replace(/\/+$/, "");
+    } catch {
+        return `${origin}${normalizedPath}`.replace(/\/+$/, "");
     }
 }
 
