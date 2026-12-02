@@ -8,6 +8,9 @@ import {
     truncateText,
     truncateToolResult,
     normalizeAndTruncateMcpResult,
+    buildMessageChunks,
+    formatRecentChannelMessages,
+    extractDiscordMessageLinks,
 } from "./text";
 
 describe("Text Utilities", () => {
@@ -167,6 +170,76 @@ describe("Text Utilities", () => {
             expect("content" in res).toBe(true);
             expect(Array.isArray(res.content)).toBe(true);
             expect(res.content[0].text.length).toBeLessThan(1000);
+        });
+    });
+
+    describe("buildMessageChunks", () => {
+        test("prefers paragraph and code block boundaries within maxLength", () => {
+            const text = "Paragraph one.\n\n```ts\nconst a = 1;\n```\n\nParagraph two.";
+            const chunks = buildMessageChunks(text, 35);
+            expect(chunks.length).toBe(3);
+            expect(chunks[0]).toBe("Paragraph one.");
+            expect(chunks[1]).toBe("```ts\nconst a = 1;\n```");
+            expect(chunks[2]).toBe("Paragraph two.");
+        });
+
+        test("falls back to balanced code fence slicing for oversized code blocks", () => {
+            const bigCode = `\`\`\`ts\n${Array.from({ length: 10 }, (_, i) => `const x${i} = ${i};`).join("\n")}\n\`\`\``;
+            const chunks = buildMessageChunks(bigCode, 60);
+            expect(chunks.length).toBeGreaterThan(1);
+            for (const chunk of chunks) {
+                expect(chunk.length).toBeLessThanOrEqual(60);
+                expect(chunk.startsWith("```ts\n")).toBe(true);
+                expect(chunk.endsWith("\n```")).toBe(true);
+            }
+        });
+    });
+
+    describe("formatRecentChannelMessages", () => {
+        test("sorts chronologically, tags self messages, and keeps newest within budget", () => {
+            const formatted = formatRecentChannelMessages([
+                {
+                    authorName: "Nymph",
+                    isSelf: true,
+                    content: "checking",
+                    timestampMs: Date.UTC(2026, 11, 2, 10, 2),
+                },
+                {
+                    authorName: "Alice",
+                    content: "redis down",
+                    timestampMs: Date.UTC(2026, 11, 2, 10, 1),
+                    attachments: ["err.log"],
+                },
+            ], 3000);
+
+            expect(formatted).toBe(
+                "[10:01] Alice: redis down [attachments: err.log]\n" +
+                "[10:02] Nymph (you): checking",
+            );
+
+            const tight = formatRecentChannelMessages([
+                { authorName: "Alice", content: "older message 123456", timestampMs: 1000 },
+                { authorName: "Bob", content: "latest", timestampMs: 2000 },
+            ], 25);
+            expect(tight).toBe("[00:00] Bob: latest");
+        });
+    });
+
+    describe("extractDiscordMessageLinks", () => {
+        test("extracts deduplicated Discord links across subdomains up to maxLinks", () => {
+            const input = [
+                "https://discord.com/channels/1/2/3",
+                "https://ptb.discord.com/channels/1/2/3",
+                "https://canary.discordapp.com/channels/1/4/5",
+                "https://discord.com/channels/1/6/7",
+                "https://discord.com/channels/1/8/9",
+            ].join(" ");
+
+            expect(extractDiscordMessageLinks(input, 3)).toEqual([
+                { guildId: "1", channelId: "2", messageId: "3" },
+                { guildId: "1", channelId: "4", messageId: "5" },
+                { guildId: "1", channelId: "6", messageId: "7" },
+            ]);
         });
     });
 });

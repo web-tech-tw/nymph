@@ -1,4 +1,5 @@
 import type { ModelMessage, ToolLoopAgent } from "ai";
+import type { EphemeralChatContext } from "../types/provider";
 
 export type AgentProviderOptions = NonNullable<ConstructorParameters<typeof ToolLoopAgent>[0]>["providerOptions"];
 
@@ -150,4 +151,36 @@ export function formatReplyBreadcrumb(author: string, content: string): string {
 export function formatReplyToTag(replyTo: { author: string; content: string }): string {
     const content = replyTo.content.trim().slice(0, REPLY_TO_TAG_MAX_LENGTH);
     return `<referenced_message author="${replyTo.author}">${content}</referenced_message>`;
+}
+
+/**
+ * Formats turn-scoped ambient/environmental context as XML blocks.
+ * Injected into the current turn's prompt only; never persisted to chat history.
+ */
+export function formatEphemeralContext(ctx?: EphemeralChatContext): string {
+    if (!ctx) return "";
+
+    const blocks: string[] = [];
+
+    const metaAttrs: string[] = [];
+    if (ctx.channelName) metaAttrs.push(`channel="${ctx.channelName}"`);
+    if (ctx.threadName) metaAttrs.push(`thread="${ctx.threadName}"`);
+    if (ctx.threadTags) metaAttrs.push(`tags="${ctx.threadTags}"`);
+    if (metaAttrs.length > 0) {
+        blocks.push(`<channel_context ${metaAttrs.join(" ")} />`);
+    }
+
+    if (ctx.attachmentsSummary) {
+        blocks.push(`<attachments>${ctx.attachmentsSummary}</attachments>`);
+    }
+
+    if (ctx.recentMessages) {
+        blocks.push(`<recent_channel_messages>\n${ctx.recentMessages}\n</recent_channel_messages>`);
+    }
+
+    if (ctx.linkedMessages) {
+        blocks.push(`<linked_messages>\n${ctx.linkedMessages}\n</linked_messages>`);
+    }
+
+    return blocks.join("\n");
 }

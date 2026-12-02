@@ -262,3 +262,197 @@ export function parseSlashCommand(text: string): { command: string; args: string
     return { command, args: parts.slice(1) };
 }
 
+interface MarkdownSegment {
+    type: "text" | "code";
+    content: string;
+}
+
+/**
+ * Splits Markdown into alternating prose and fenced code block segments.
+ */
+function splitMarkdownSegments(content: string): MarkdownSegment[] {
+    const lines = content.split("\n");
+    const segments: MarkdownSegment[] = [];
+    let buffer: string[] = [];
+    let openFence: FenceState | null = null;
+
+    const flush = (type: "text" | "code") => {
+        if (buffer.length === 0) return;
+        const joined = buffer.join("\n").trim();
+        if (joined) {
+            segments.push({ type, content: joined });
+        }
+        buffer = [];
+    };
+
+    for (const line of lines) {
+        if (!openFence) {
+            const next = updateFenceState(line, null);
+            if (next) {
+                flush("text");
+                openFence = next;
+                buffer.push(line);
+            } else {
+                buffer.push(line);
+            }
+        } else {
+            buffer.push(line);
+            const next = updateFenceState(line, openFence);
+            if (!next) {
+                flush("code");
+                openFence = null;
+            }
+        }
+    }
+
+    flush(openFence ? "code" : "text");
+    return segments;
+}
+
+/**
+ * Splits a long message into chunks respecting paragraph (\n\n) and fenced code
+ * block boundaries before falling back to balanced line slicing via sliceContent.
+ */
+export function buildMessageChunks(content: string, maxLength = 1900): string[] {
+    const trimmed = content.trim();
+    if (!trimmed || maxLength <= 0) return [];
+    if (trimmed.length <= maxLength) return [trimmed];
+
+    const segments = splitMarkdownSegments(trimmed);
+    const atoms: string[] = [];
+    for (const seg of segments) {
+        if (seg.type === "code") {
+            atoms.push(seg.content);
+        } else {
+            for (const para of seg.content.split(/\n{2,}/)) {
+                const p = para.trim();
+                if (p) atoms.push(p);
+            }
+        }
+    }
+
+    const chunks: string[] = [];
+    let current = "";
+
+    const flushCurrent = () => {
+        if (current.trim()) {
+            chunks.push(current.trim());
+        }
+        current = "";
+    };
+
+    for (const atom of atoms) {
+        if (atom.length > maxLength) {
+            flushCurrent();
+            chunks.push(...sliceContent(atom, maxLength));
+            continue;
+        }
+
+        if (!current) {
+            current = atom;
+        } else if (current.length + 2 + atom.length <= maxLength) {
+            current = `${current}\n\n${atom}`;
+        } else {
+            flushCurrent();
+            current = atom;
+        }
+    }
+
+    flushCurrent();
+    return chunks;
+}
+
+export interface RecentChannelMessageItem {
+    authorName: string;
+    isSelf?: boolean;
+    content: string;
+    timestampMs: number;
+    attachments?: string[];
+}
+
+export interface DiscordMessageLink {
+    guildId: string;
+    channelId: string;
+    messageId: string;
+}
+
+const DISCORD_MESSAGE_LINK_REGEX =
+    /https?:\/\/(?:[a-zA-Z0-9-]+\.)?discord(?:app)?\.com\/channels\/(\d+|@me)\/(\d+)\/(\d+)/gi;
+const MAX_SINGLE_CONTEXT_MESSAGE_CHARS = 300;
+
+/**
+ * Formats recent channel messages chronologically within a character budget,
+ * keeping as many newest lines as fit inside maxChars.
+ */
+export function formatRecentChannelMessages(
+    items: RecentChannelMessageItem[],
+    maxChars = 3000,
+): string {
+    if (items.length === 0 || maxChars <= 0) return "";
+
+    const sorted = [...items].sort((a, b) => a.timestampMs - b.timestampMs);
+    const formattedLines: string[] = [];
+
+    for (const item of sorted) {
+        const cleanBody = item.content.replace(/\s+/g, " ").trim();
+        const truncatedBody = cleanBody.length > MAX_SINGLE_CONTEXT_MESSAGE_CHARS
+            ? `${cleanBody.slice(0, MAX_SINGLE_CONTEXT_MESSAGE_CHARS)}...`
+            : cleanBody;
+        const attachmentNote = item.attachments && item.attachments.length > 0
+            ? ` [attachments: ${item.attachments.join(", ")}]`
+            : "";
+        if (!truncatedBody && !attachmentNote) continue;
+
+        const timeStr = new Date(item.timestampMs).toISOString().slice(11, 16);
+        const selfTag = item.isSelf ? " (you)" : "";
+        formattedLines.push(
+            `[${timeStr}] ${item.authorName}${selfTag}: ${truncatedBody}${attachmentNote}`.trim(),
+        );
+    }
+
+    if (formattedLines.length === 0) return "";
+
+    const kept: string[] = [];
+    let usedChars = 0;
+    for (let i = formattedLines.length - 1; i >= 0; i--) {
+        const line = formattedLines[i];
+        if (!line) continue;
+        const needed = line.length + (kept.length > 0 ? 1 : 0);
+        if (usedChars + needed > maxChars) break;
+        kept.push(line);
+        usedChars += needed;
+    }
+
+    return kept.reverse().join("\n");
+}
+
+/**
+ * Extracts deduplicated Discord message links from message text up to maxLinks.
+ */
+export function extractDiscordMessageLinks(
+    content: string,
+    maxLinks = 3,
+): DiscordMessageLink[] {
+    if (!content || maxLinks <= 0) return [];
+
+    const results: DiscordMessageLink[] = [];
+    const seen = new Set<string>();
+    const regex = new RegExp(DISCORD_MESSAGE_LINK_REGEX.source, "gi");
+
+    for (const match of content.matchAll(regex)) {
+        const [, linkGuildId, linkChannelId, linkMessageId] = match;
+        if (!linkGuildId || !linkChannelId || !linkMessageId) continue;
+        const key = `${linkGuildId}:${linkChannelId}:${linkMessageId}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({
+            guildId: linkGuildId,
+            channelId: linkChannelId,
+            messageId: linkMessageId,
+        });
+        if (results.length >= maxLinks) break;
+    }
+
+    return results;
+}
+

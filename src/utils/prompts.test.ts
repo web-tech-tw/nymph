@@ -8,6 +8,7 @@ import {
     formatImageMessageTag,
     formatReplyBreadcrumb,
     formatReplyToTag,
+    formatEphemeralContext,
     ANTHROPIC_CACHE_CONTROL,
 } from "./prompts";
 import type { ModelMessage } from "ai";
@@ -177,6 +178,29 @@ describe("Anthropic Thinking & Provider Options Utilities", () => {
             expect(formatReplyToTag({ author: "Bob", content: "  padded  " })).toBe(
                 "<referenced_message author=\"Bob\">padded</referenced_message>",
             );
+        });
+    });
+
+    describe("formatEphemeralContext", () => {
+        it("should return empty string when context is empty or undefined", () => {
+            expect(formatEphemeralContext()).toBe("");
+            expect(formatEphemeralContext({})).toBe("");
+        });
+
+        it("should format channel metadata, attachments, recent messages, and linked messages", () => {
+            const output = formatEphemeralContext({
+                channelName: "backend",
+                threadName: "redis-oom",
+                threadTags: "ops, cache",
+                attachmentsSummary: "err.log (text/plain, https://cdn.example/err.log)",
+                recentMessages: "[10:01] Alice: OOM again",
+                linkedMessages: "[09:50] Bob: see config",
+            });
+
+            expect(output).toContain("<channel_context channel=\"backend\" thread=\"redis-oom\" tags=\"ops, cache\" />");
+            expect(output).toContain("<attachments>err.log (text/plain, https://cdn.example/err.log)</attachments>");
+            expect(output).toContain("<recent_channel_messages>\n[10:01] Alice: OOM again\n</recent_channel_messages>");
+            expect(output).toContain("<linked_messages>\n[09:50] Bob: see config\n</linked_messages>");
         });
     });
 });
