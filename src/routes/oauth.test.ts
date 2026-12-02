@@ -4,7 +4,7 @@ import { sign } from "jsonwebtoken";
 import { Elysia } from "elysia";
 import { SARA_ISSUER_IDENTITY, useCache } from "../utils/sara-token";
 import type { HttpServer } from "./index";
-import { oauthRoutes } from "./oauth";
+import { oauthRoutes, resolvePublicBaseUrl } from "./oauth";
 import { McpProvider } from "../providers/mcp";
 import { listMcpTokens } from "../databases/models/mcp-token";
 
@@ -370,5 +370,54 @@ describe("MCP OAuth 2.1 Authorization & Auto MCP Token Issuance", () => {
         expect(wrongPkceRes.status).toBe(400);
         const pkceErr = (await wrongPkceRes.json()) as { error: string };
         expect(pkceErr.error).toBe("invalid_grant");
+    });
+
+    it("resolves relative BASE_URL to full RFC 8414 https:// URLs using proxy headers", async () => {
+        const prevBaseUrl = Bun.env.BASE_URL;
+        Bun.env.BASE_URL = "/nymph/";
+        try {
+            const reqWithHost = new Request("http://127.0.0.1:3000/.well-known/oauth-authorization-server", {
+                headers: {
+                    "x-forwarded-proto": "https",
+                    "host": "web-tech.tw",
+                },
+            });
+            expect(resolvePublicBaseUrl(reqWithHost)).toBe("https://web-tech.tw/nymph");
+
+            const asRes = await app.handle(reqWithHost);
+            expect(asRes.status).toBe(200);
+            const asMeta = (await asRes.json()) as {
+                issuer: string;
+                authorization_endpoint: string;
+                token_endpoint: string;
+                registration_endpoint: string;
+            };
+            expect(asMeta.issuer).toBe("https://web-tech.tw/nymph");
+            expect(asMeta.authorization_endpoint).toBe("https://web-tech.tw/nymph/oauth/authorize");
+            expect(asMeta.token_endpoint).toBe("https://web-tech.tw/nymph/oauth/token");
+            expect(asMeta.registration_endpoint).toBe("https://web-tech.tw/nymph/oauth/register");
+
+            const prRes = await app.handle(
+                new Request("http://127.0.0.1:3000/.well-known/oauth-protected-resource", {
+                    headers: {
+                        "x-forwarded-proto": "https",
+                        "x-forwarded-host": "web-tech.tw",
+                    },
+                }),
+            );
+            expect(prRes.status).toBe(200);
+            const prMeta = (await prRes.json()) as { resource: string; authorization_servers: string[] };
+            expect(prMeta.resource).toBe("https://web-tech.tw/nymph/mcp");
+            expect(prMeta.authorization_servers).toEqual(["https://web-tech.tw/nymph"]);
+
+            Bun.env.BASE_URL = "https://custom.example.com/nymph/";
+            expect(resolvePublicBaseUrl(reqWithHost)).toBe("https://custom.example.com/nymph");
+        } finally {
+            if (prevBaseUrl === undefined) {
+                delete Bun.env.BASE_URL;
+            } else {
+                Bun.env.BASE_URL = prevBaseUrl;
+            }
+        }
     });
 });
