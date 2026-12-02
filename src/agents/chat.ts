@@ -2,7 +2,7 @@ import { ToolLoopAgent, APICallError, stepCountIs, type ModelMessage } from "ai"
 import type { ChatAgentParams, ChatAgent, ReplyMessageOptions } from "../types/agent";
 import { PlatformName, type ChatContext, type ReplyMetadata } from "../types/provider";
 import { getHistoryMessages, saveChatMessage, type IToolCallRecord } from "../databases/models/message";
-import { formatUserProfileContext, formatReplyToTag } from "../utils/prompts";
+import { formatUserProfileContext, formatReplyToTag, formatEphemeralContext } from "../utils/prompts";
 import { readReceivedImage } from "../utils/media";
 import { extractArxivUrls, formatArxivPaperTag, sanitizeArxivPaperTags } from "../utils/arxiv";
 import { sanitizeChatReply, estimateTokens } from "../utils/text";
@@ -10,9 +10,12 @@ import { extractQuickRepliesTag } from "../utils/line-flex";
 
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { getActiveToolRegistry } from "./tools";
+import { listSkills, buildSkillsPrompt } from "../skills/manager";
 
 const CONVERGENCE_SYSTEM_NOTICE =
     "\n\n<system_notice>回覆時限即將到達，請立即停止呼叫任何工具，直接根據目前掌握的資訊整理出完整、精簡且實用的最終回覆。</system_notice>";
+
+export const EMPTY_RESPONSE_FALLBACK = "我剛剛走神了一下，可以再說一次嗎？";
 
 /**
  * Returns platform-specific formatting instructions appended to base settings.xml.
@@ -295,6 +298,10 @@ export class Chat implements ChatAgent {
         if (ctx.replyTo) {
             content += `\n${formatReplyToTag(ctx.replyTo)}`;
         }
+        const ephemeral = formatEphemeralContext(ctx.ephemeralContext);
+        if (ephemeral) {
+            content += `\n${ephemeral}`;
+        }
         return content;
     }
 
@@ -432,7 +439,7 @@ export class Chat implements ChatAgent {
                 sender: ctx.sender,
             });
 
-            // 5. Save assistant reply along with dispatched toolCalls
+            // 5. Save assistant reply along with dispatched toolCalls (never persist empty fallback)
             if (reply) {
                 await saveChatMessage({
                     sessionId,
@@ -444,7 +451,7 @@ export class Chat implements ChatAgent {
             }
         }
 
-        return reply;
+        return reply || EMPTY_RESPONSE_FALLBACK;
     }
 }
 
@@ -529,7 +536,10 @@ export async function createChatAgent(options?: CreateChatAgentOptions): Promise
 
     const baseInstructions = await loadSettingsInstructions();
     const platformInstructions = getPlatformFormattingInstructions(options?.platformName);
-    const instructions = `${baseInstructions}\n\n${platformInstructions}`;
+    const skillsInstructions = buildSkillsPrompt(listSkills());
+    const instructions = [baseInstructions, skillsInstructions, platformInstructions]
+        .filter(Boolean)
+        .join("\n\n");
 
     const tools = getActiveToolRegistry(options?.sessionId);
 

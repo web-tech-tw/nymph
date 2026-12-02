@@ -44,6 +44,20 @@ export interface ReplyToContext {
     content: string;
 }
 
+/**
+ * Turn-scoped ambient/environmental context (channel info, recent room chatter,
+ * resolved message links, non-image attachment summaries).
+ * Injected into the current turn's prompt only; never persisted to chat history.
+ */
+export interface EphemeralChatContext {
+    channelName?: string;
+    threadName?: string;
+    threadTags?: string;
+    attachmentsSummary?: string;
+    recentMessages?: string;
+    linkedMessages?: string;
+}
+
 export interface HelpCardData {
     baseUrl?: string;
 }
@@ -66,6 +80,8 @@ export interface ChatContext {
     /** Optional additional image IDs attached to the same message (for combined multimodal turns). */
     images?: string[];
     replyTo?: ReplyToContext;
+    /** Turn-scoped ambient context; injected into prompt only and never persisted to DB. */
+    ephemeralContext?: EphemeralChatContext;
     /** Soft deadline (ms from turn start): when exceeded, tools are disabled to force convergence. */
     softDeadlineMs?: number;
     /** Hard deadline (ms from turn start): aborts generation if exceeded. */
