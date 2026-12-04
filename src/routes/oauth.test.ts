@@ -397,6 +397,17 @@ describe("MCP OAuth 2.1 Authorization & Auto MCP Token Issuance", () => {
             expect(asMeta.token_endpoint).toBe("https://web-tech.tw/nymph/oauth/token");
             expect(asMeta.registration_endpoint).toBe("https://web-tech.tw/nymph/oauth/register");
 
+            const oidcRes = await app.handle(
+                new Request("http://127.0.0.1:3000/.well-known/openid-configuration", {
+                    headers: {
+                        "x-forwarded-proto": "https",
+                        "host": "web-tech.tw",
+                    },
+                }),
+            );
+            expect(oidcRes.status).toBe(200);
+            expect(await oidcRes.json()).toEqual(asMeta);
+
             const prRes = await app.handle(
                 new Request("http://127.0.0.1:3000/.well-known/oauth-protected-resource", {
                     headers: {
