@@ -211,6 +211,10 @@ export const oauthRoutes = new Elysia()
     .get("/.well-known/oauth-authorization-server", ({ request }) => {
         return buildAuthorizationServerMetadata(resolvePublicBaseUrl(request));
     })
+    // OIDC Discovery 1.0 (path-appended metadata endpoint for path-based issuers)
+    .get("/.well-known/openid-configuration", ({ request }) => {
+        return buildAuthorizationServerMetadata(resolvePublicBaseUrl(request));
+    })
     // RFC 7591 Dynamic Client Registration
     .post("/oauth/register", async ({ body, set }) => {
         const payload = (body || {}) as {
