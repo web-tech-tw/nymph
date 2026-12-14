@@ -99,7 +99,7 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
             role: "assistant",
             content: [
                 { type: "text", text: "calling tool" },
-                { type: "tool-call", toolCallId: "call_1", toolName: "search", args: { q: "test" } },
+                { type: "tool-call", toolCallId: "call_1", toolName: "search", input: { q: "test" } },
             ],
         };
         expect(estimateMessageTokens(multiPartMsg)).toBeGreaterThan(0);
@@ -122,11 +122,11 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
             { role: "user", content: "call tool" },
             {
                 role: "assistant",
-                content: [{ type: "tool-call", toolCallId: "c1", toolName: "scrape", args: {} }],
+                content: [{ type: "tool-call", toolCallId: "c1", toolName: "scrape", input: {} }],
             },
             {
                 role: "tool",
-                content: [{ type: "tool-result", toolCallId: "c1", toolName: "scrape", result: longOutput }],
+                content: [{ type: "tool-result", toolCallId: "c1", toolName: "scrape", output: { type: "text", value: longOutput } }],
             },
             { role: "assistant", content: "tool finished" },
             { role: "user", content: "new question" },
@@ -137,13 +137,13 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
         const pruned = pruneMessagesForBudget(messages, budget);
 
         expect(pruned.length).toBeGreaterThan(0);
-        expect(pruned[0].role).toBe("system");
+        expect(pruned[0]?.role).toBe("system");
 
         // The tool result should have been compressed to omit text
         const toolMsg = pruned.find((m) => m.role === "tool");
         if (toolMsg && Array.isArray(toolMsg.content)) {
-            const part = toolMsg.content[0] as { type: string; result?: unknown };
-            expect(typeof part.result === "string" && part.result.includes("[輸出已省略")).toBe(true);
+            const part = toolMsg.content[0] as { type: string; output?: { type: string; value?: string } };
+            expect(part.output?.value?.includes("[輸出已省略")).toBe(true);
         }
     });
 
@@ -153,21 +153,21 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
             { role: "user", content: "turn 1" },
             {
                 role: "assistant",
-                content: [{ type: "tool-call", toolCallId: "c1", toolName: "tool1", args: {} }],
+                content: [{ type: "tool-call", toolCallId: "c1", toolName: "tool1", input: {} }],
             },
             {
                 role: "tool",
-                content: [{ type: "tool-result", toolCallId: "c1", toolName: "tool1", result: "ok" }],
+                content: [{ type: "tool-result", toolCallId: "c1", toolName: "tool1", output: { type: "text", value: "ok" } }],
             },
             { role: "assistant", content: "turn 1 answer" },
             { role: "user", content: "turn 2" },
             {
                 role: "assistant",
-                content: [{ type: "tool-call", toolCallId: "c2", toolName: "tool2", args: {} }],
+                content: [{ type: "tool-call", toolCallId: "c2", toolName: "tool2", input: {} }],
             },
             {
                 role: "tool",
-                content: [{ type: "tool-result", toolCallId: "c2", toolName: "tool2", result: "ok" }],
+                content: [{ type: "tool-result", toolCallId: "c2", toolName: "tool2", output: { type: "text", value: "ok" } }],
             },
             { role: "assistant", content: "turn 2 answer" },
         ];
@@ -177,7 +177,7 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
         const pruned = pruneMessagesForBudget(messages, budget);
 
         // System message must remain
-        expect(pruned[0].role).toBe("system");
+        expect(pruned[0]?.role).toBe("system");
 
         // Must NOT have orphaned tool-result or orphaned tool-call
         const toolCalls = new Set<string>();

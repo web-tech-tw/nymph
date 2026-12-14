@@ -296,7 +296,7 @@ async function connectServerWithRetry(config: McpServerConfig): Promise<ToolSet>
                     continue;
                 }
                 const key = `${serverName}_${toolName}`;
-                const rawTool = toolObj as {
+                const rawTool = toolObj as unknown as {
                     execute?: (args: unknown, options?: { toolCallId?: string }) => Promise<unknown>;
                     toModelOutput?: (options: { output: unknown }) => unknown;
                 };

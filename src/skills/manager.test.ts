@@ -129,20 +129,20 @@ describe("Skills Loader", () => {
         expect(resolveSafeSkillPath(skillDir, "references/extra.md")).not.toBeNull();
 
         const listTool = toolListSkills(tempDir);
-        const listResult = await listTool.execute!({}, { toolCallId: "1", messages: [] });
+        const listResult = await listTool.execute!({}, { toolCallId: "1", messages: [], context: {} });
         expect((listResult as { skills: Array<{ name: string }> }).skills[0]?.name).toBe("safe-skill");
 
         const readTool = toolReadSkill(tempDir);
         const okRes = (await readTool.execute!(
             { skillName: "safe-skill", fileName: "references/extra.md" },
-            { toolCallId: "2", messages: [] },
+            { toolCallId: "2", messages: [], context: {} },
         )) as { success: boolean; content?: string };
         expect(okRes.success).toBe(true);
         expect(okRes.content).toBe("Extra reference");
 
         const traversalRes = (await readTool.execute!(
             { skillName: "safe-skill", fileName: "../secret.txt" },
-            { toolCallId: "3", messages: [] },
+            { toolCallId: "3", messages: [], context: {} },
         )) as { success: boolean; error?: string };
         expect(traversalRes.success).toBe(false);
         expect(traversalRes.error).toContain("Invalid file path");

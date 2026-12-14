@@ -43,9 +43,9 @@ describe("LineProvider", () => {
         const provider = new LineProvider({ token: "test-token", secret: "" });
         provider.setClient(mockApi.client);
 
-        let capturedCtx: ChatContext | null = null;
+        const captured: { ctx?: ChatContext } = {};
         provider.onMessage(async (ctx) => {
-            capturedCtx = ctx;
+            captured.ctx = ctx;
             await ctx.reply("response", { quickReplies: ["Follow up 1", "Follow up 2"] });
         });
 
@@ -63,9 +63,9 @@ describe("LineProvider", () => {
 
         const res = await provider.handleWebhookPayload(payload, null, { awaitCompletion: true });
         expect(res.success).toBe(true);
-        expect(capturedCtx?.sender.nickname).toBe("TestUser");
-        expect(capturedCtx?.softDeadlineMs).toBeGreaterThan(0);
-        expect(capturedCtx?.hardDeadlineMs).toBeGreaterThan(capturedCtx!.softDeadlineMs!);
+        expect(captured.ctx?.sender.nickname).toBe("TestUser");
+        expect(captured.ctx?.softDeadlineMs).toBeGreaterThan(0);
+        expect(captured.ctx?.hardDeadlineMs).toBeGreaterThan(captured.ctx!.softDeadlineMs!);
 
         expect(mockApi.replyMessage).toHaveBeenCalledTimes(1);
         expect(mockApi.pushMessage).toHaveBeenCalledTimes(0);
