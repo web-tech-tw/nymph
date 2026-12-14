@@ -6,6 +6,7 @@ import { toolReadReceivedImage } from "./read-received-image";
 import { toolHackerNews } from "./hacker-news";
 import { toolCodeExecution } from "./code-execution";
 import { toolListSkills, toolReadSkill } from "./skills";
+import { toolHarness } from "./harness";
 import { loadMcpTools, closeMcpClients, getMcpServerStatuses, getMcpServerStatus, type McpServerStatus } from "./mcp";
 import {
     toolDiscoverTools,
@@ -23,6 +24,7 @@ export {
     toolCodeExecution,
     toolListSkills,
     toolReadSkill,
+    toolHarness,
     toolDiscoverTools,
     toolGetToolInfo,
     toolInspectMcpServers,
@@ -60,6 +62,7 @@ export const defaultTools: ToolSet = {
     codeExecution: toolCodeExecution(),
     listSkills: toolListSkills(),
     readSkill: toolReadSkill(),
+    harness: toolHarness(() => activeToolRegistry),
     discoverTools: toolDiscoverTools(() => activeToolRegistry),
     getToolInfo: toolGetToolInfo(() => activeToolRegistry),
     inspectMcpServers: toolInspectMcpServers(),
@@ -82,6 +85,7 @@ export async function getAllTools(
         hackerNews: toolHackerNews(),
         listSkills: toolListSkills(),
         readSkill: toolReadSkill(),
+        harness: toolHarness(() => activeToolRegistry),
         discoverTools: toolDiscoverTools(() => activeToolRegistry),
         getToolInfo: toolGetToolInfo(() => activeToolRegistry),
         inspectMcpServers: toolInspectMcpServers(),
