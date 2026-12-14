@@ -55,22 +55,106 @@ export const ChatMessageModel: mongoose.Model<IChatMessage> =
     (mongoose.models.ChatMessage as mongoose.Model<IChatMessage>) ||
     mongoose.model<IChatMessage>("ChatMessage", ChatMessageSchema);
 
-export async function getHistoryMessages(sessionId: string, limit = 20): Promise<ModelMessage[]> {
+const DEFAULT_WINDOW_MAX_MESSAGES = 40;
+const DEFAULT_WINDOW_KEEP_MESSAGES = 20;
+const MAX_TRACKED_SESSIONS = 1000;
+
+const sessionWindowAnchors = new Map<string, string>();
+
+function resolveHistoryWindowConfig(): { maxMessages: number; keepMessages: number } {
+    const rawMax = Number(Bun.env.CONTEXT_WINDOW_MAX_MESSAGES);
+    const rawKeep = Number(Bun.env.CONTEXT_WINDOW_KEEP_MESSAGES);
+    const maxMessages = Number.isFinite(rawMax) && rawMax >= 2 ? Math.floor(rawMax) : DEFAULT_WINDOW_MAX_MESSAGES;
+    const defaultKeep = Math.min(DEFAULT_WINDOW_KEEP_MESSAGES, maxMessages);
+    const keepMessages =
+        Number.isFinite(rawKeep) && rawKeep >= 1
+            ? Math.min(Math.floor(rawKeep), maxMessages)
+            : defaultKeep;
+    return { maxMessages, keepMessages };
+}
+
+function touchAnchor(anchors: Map<string, string>, sessionId: string, anchorId: string): void {
+    anchors.delete(sessionId);
+    anchors.set(sessionId, anchorId);
+    if (anchors.size > MAX_TRACKED_SESSIONS) {
+        const oldestKey = anchors.keys().next().value;
+        if (oldestKey !== undefined) {
+            anchors.delete(oldestKey);
+        }
+    }
+}
+
+/**
+ * Applies a hysteresis sliding window over oldest-first session messages so the
+ * history prefix remains stable across turns (preserving KV prefix caches) until
+ * the window exceeds `maxMessages`, at which point it advances once to `keepMessages`.
+ */
+export function applyHysteresisWindow<T extends { _id?: unknown }>(
+    sessionId: string,
+    docsOldestFirst: T[],
+    options?: {
+        maxMessages?: number;
+        keepMessages?: number;
+        anchors?: Map<string, string>;
+    },
+): T[] {
+    if (docsOldestFirst.length === 0) {
+        return [];
+    }
+
+    const defaults = resolveHistoryWindowConfig();
+    const maxMessages = options?.maxMessages ?? defaults.maxMessages;
+    const keepMessages = Math.min(options?.keepMessages ?? defaults.keepMessages, maxMessages);
+    const anchors = options?.anchors ?? sessionWindowAnchors;
+
+    const existingAnchor = anchors.get(sessionId);
+    const anchorIdx = existingAnchor
+        ? docsOldestFirst.findIndex((doc) => doc._id != null && String(doc._id) === existingAnchor)
+        : -1;
+
+    if (anchorIdx !== -1) {
+        const windowDocs = docsOldestFirst.slice(anchorIdx);
+        if (windowDocs.length <= maxMessages) {
+            touchAnchor(anchors, sessionId, existingAnchor!);
+            return windowDocs;
+        }
+    }
+
+    const sliced = docsOldestFirst.length > keepMessages
+        ? docsOldestFirst.slice(-keepMessages)
+        : docsOldestFirst;
+
+    const firstId = sliced[0]?._id;
+    if (firstId != null) {
+        touchAnchor(anchors, sessionId, String(firstId));
+    }
+    return sliced;
+}
+
+export async function getHistoryMessages(sessionId: string, limit?: number): Promise<ModelMessage[]> {
     if (!isDatabaseConnected()) {
         return [];
     }
 
     try {
+        const useFixedLimit = typeof limit === "number" && limit > 0;
+        const { maxMessages, keepMessages } = resolveHistoryWindowConfig();
+        const fetchLimit = useFixedLimit ? limit : maxMessages + 1;
+
         const docs = await ChatMessageModel.find({
             sessionId,
             role: { $in: ["user", "assistant"] },
         })
             .sort({ createdAt: -1 })
-            .limit(limit)
+            .limit(fetchLimit)
             .lean();
 
         const reversed = docs.reverse();
-        return reversed.map((doc) => {
+        const windowed = useFixedLimit
+            ? reversed
+            : applyHysteresisWindow(sessionId, reversed, { maxMessages, keepMessages });
+
+        return windowed.map((doc) => {
             let content = doc.type === "image" ? formatImageMessageTag(doc.content) : doc.content;
             if (doc.role === "user") {
                 content = formatUserProfileContext(content, doc.sender);

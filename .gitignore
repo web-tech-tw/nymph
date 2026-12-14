@@ -7,6 +7,7 @@ coverage
 node_modules
 dist
 received
+graphify-out
 
 # Log files
 npm-debug.log*
