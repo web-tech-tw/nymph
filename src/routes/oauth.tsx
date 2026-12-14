@@ -476,8 +476,21 @@ export const oauthRoutes = new Elysia()
             return oauthJsonError(400, "invalid_grant", "Authorization code is invalid, expired, or already used");
         }
 
-        if (authCode.clientId !== clientId || authCode.redirectUri !== redirectUri) {
-            return oauthJsonError(400, "invalid_grant", "Authorization code does not match client_id or redirect_uri");
+        if (authCode.clientId !== clientId) {
+            console.warn("[OAuth /oauth/token] client_id mismatch", {
+                expectedClientId: authCode.clientId,
+                receivedClientId: clientId,
+            });
+            return oauthJsonError(400, "invalid_grant", "Authorization code does not match client_id");
+        }
+
+        if (authCode.redirectUri !== redirectUri) {
+            console.warn("[OAuth /oauth/token] redirect_uri mismatch", {
+                clientId,
+                expectedRedirectUri: authCode.redirectUri,
+                receivedRedirectUri: redirectUri,
+            });
+            return oauthJsonError(400, "invalid_grant", "Authorization code does not match redirect_uri");
         }
 
         if (!verifyPkceS256(codeVerifier, authCode.codeChallenge)) {
