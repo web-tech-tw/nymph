@@ -156,4 +156,17 @@ describe("Skills Loader", () => {
         expect(guide?.instructions).toContain("https://web-tech.tw/nymph/mcp");
         expect(guide?.instructions).toContain("OAuth 2.1");
     });
+
+    it("loads the built-in political-pr skill from ./skills", () => {
+        const loaded = listSkills("./skills");
+        const skill = loaded.find((s) => s.name === "political-pr");
+        expect(skill).toBeDefined();
+        expect(skill?.available).toBe(true);
+        expect(skill?.always).toBe(false);
+        expect(skill?.description).toContain("外交辭令");
+        expect(skill?.instructions).toContain("穩健官腔");
+
+        const prompt = buildSkillsPrompt(loaded);
+        expect(prompt).toContain("political-pr:");
+    });
 });
