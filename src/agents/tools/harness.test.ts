@@ -24,7 +24,7 @@ describe("harness", () => {
             MODEL_MAX_OUTPUT: "2048",
             AGENT_MAX_STEPS: "7",
             OPENAI_API_KEY: "test-secret",
-            OPENAI_BASE_URL: "https://private.example/provider",
+            OPENAI_BASE_URL: "https://url-user:url-password@api.example.com:8443/v1",
         });
 
         const statuses: McpServerStatus[] = [
@@ -64,6 +64,7 @@ describe("harness", () => {
             expect(parsed.ai).toEqual({
                 textModel: "test-text-model",
                 visionModel: "test-vision-model",
+                inferenceProviderHostname: "api.example.com",
                 reasoningEffort: "medium",
                 contextLimitTokens: 64_000,
                 maxOutputTokens: 2_048,
@@ -80,6 +81,10 @@ describe("harness", () => {
             expect(result).not.toContain("private");
             expect(result).not.toContain("https://");
             expect(result).not.toContain("test-secret");
+            expect(result).not.toContain("url-user");
+            expect(result).not.toContain("url-password");
+            expect(result).not.toContain("8443");
+            expect(result).not.toContain("/v1");
         } finally {
             for (const [name, value] of Object.entries(previousEnv)) {
                 if (value === undefined) {
