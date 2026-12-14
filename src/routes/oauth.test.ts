@@ -142,7 +142,7 @@ describe("MCP OAuth 2.1 Authorization & Auto MCP Token Issuance", () => {
                 status: 200,
                 headers: { "Content-Type": "application/json", "Cache-Control": "max-age=3600" },
             });
-        }) as typeof fetch;
+        }) as unknown as typeof fetch;
 
         try {
             const client = await fetchCimdClientMetadata(clientId);
@@ -167,7 +167,7 @@ describe("MCP OAuth 2.1 Authorization & Auto MCP Token Issuance", () => {
             grant_types: ["authorization_code"],
             response_types: ["code"],
             token_endpoint_auth_method: "none",
-        }), { status: 200 })) as typeof fetch;
+        }), { status: 200 })) as unknown as typeof fetch;
 
         try {
             await expect(fetchCimdClientMetadata(clientId)).rejects.toBeInstanceOf(CimdDiscoveryError);
