@@ -1,10 +1,17 @@
-import { describe, it, expect, beforeAll } from "bun:test";
+import { describe, it, expect, beforeAll, mock } from "bun:test";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { sign } from "jsonwebtoken";
 import { Elysia } from "elysia";
 import { SARA_ISSUER_IDENTITY, useCache } from "../utils/sara-token";
 import type { HttpServer } from "./index";
-import { oauthRoutes, resolvePublicBaseUrl } from "./oauth";
+import {
+    CimdDiscoveryError,
+    fetchCimdClientMetadata,
+    isCimdClientId,
+    matchesCimdRedirectUri,
+    oauthRoutes,
+    resolvePublicBaseUrl,
+} from "./oauth";
 import { McpProvider } from "../providers/mcp";
 import { listMcpTokens } from "../databases/models/mcp-token";
 
@@ -105,6 +112,68 @@ describe("MCP OAuth 2.1 Authorization & Auto MCP Token Issuance", () => {
         expect(asMeta.token_endpoint).toBe("http://localhost:3000/oauth/token");
         expect(asMeta.registration_endpoint).toBe("http://localhost:3000/oauth/register");
         expect(asMeta.code_challenge_methods_supported).toContain("S256");
+    });
+
+    it("validates and resolves Client ID Metadata Documents", async () => {
+        expect(isCimdClientId("https://client.example.com/oauth/client.json")).toBe(true);
+        expect(isCimdClientId("http://client.example.com/oauth/client.json")).toBe(false);
+        expect(isCimdClientId("https://client.example.com/")).toBe(false);
+        expect(isCimdClientId("https://user:pass@client.example.com/client.json")).toBe(false);
+        expect(isCimdClientId("https://client.example.com/a/../client.json")).toBe(false);
+        expect(matchesCimdRedirectUri(
+            "http://127.0.0.1/callback",
+            "http://127.0.0.1:43210/callback",
+        )).toBe(true);
+
+        const originalFetch = globalThis.fetch;
+        const clientId = "https://client.example.com/oauth/nymph-client.json";
+        globalThis.fetch = mock(async (input: string | URL | Request, init?: RequestInit) => {
+            expect(input.toString()).toBe(clientId);
+            expect(init?.redirect).toBe("manual");
+            expect(new Headers(init?.headers).get("accept")).toBe("application/json");
+            return new Response(JSON.stringify({
+                client_id: clientId,
+                client_name: "CIMD Test Client",
+                redirect_uris: ["http://127.0.0.1/callback"],
+                grant_types: ["authorization_code"],
+                response_types: ["code"],
+                token_endpoint_auth_method: "none",
+            }), {
+                status: 200,
+                headers: { "Content-Type": "application/json", "Cache-Control": "max-age=3600" },
+            });
+        }) as typeof fetch;
+
+        try {
+            const client = await fetchCimdClientMetadata(clientId);
+            expect(client.clientId).toBe(clientId);
+            expect(client.clientName).toBe("CIMD Test Client");
+            expect(client.tokenEndpointAuthMethod).toBe("none");
+
+            await fetchCimdClientMetadata(clientId);
+            expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        } finally {
+            globalThis.fetch = originalFetch;
+        }
+    });
+
+    it("rejects mismatched or symmetric-secret CIMD metadata", async () => {
+        const originalFetch = globalThis.fetch;
+        const clientId = "https://client.example.com/oauth/bad-client.json";
+        globalThis.fetch = mock(async () => new Response(JSON.stringify({
+            client_id: "https://other.example.com/client.json",
+            client_name: "Bad CIMD",
+            redirect_uris: ["https://client.example.com/callback"],
+            grant_types: ["authorization_code"],
+            response_types: ["code"],
+            token_endpoint_auth_method: "none",
+        }), { status: 200 })) as typeof fetch;
+
+        try {
+            await expect(fetchCimdClientMetadata(clientId)).rejects.toBeInstanceOf(CimdDiscoveryError);
+        } finally {
+            globalThis.fetch = originalFetch;
+        }
     });
 
     it("rejects invalid or dangerous redirect_uris during dynamic client registration", async () => {
