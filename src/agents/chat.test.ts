@@ -9,10 +9,12 @@ import {
     stripReasoningContentFromMessages,
     estimateMessageTokens,
     pruneMessagesForBudget,
+    appendConvergenceNotice,
     handleChatError,
     getPlatformFormattingInstructions,
     resolveChatModelName,
 } from "./chat";
+import { applyHysteresisWindow } from "../databases/models/message";
 
 describe("createChatAgent", () => {
     it("should instantiate Chat with OpenAI-compatible provider", async () => {
@@ -289,6 +291,56 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
                     visionModel: "",
                 }),
             ).toBe("main-model");
+        });
+    });
+
+    describe("appendConvergenceNotice", () => {
+        it("should append a transient tail user notice without mutating input and avoid duplicates", () => {
+            const base: ModelMessage[] = [
+                { role: "user", content: "find latest release" },
+                { role: "assistant", content: "checking..." },
+            ];
+
+            const once = appendConvergenceNotice(base);
+            expect(base).toHaveLength(2);
+            expect(once).toHaveLength(3);
+            expect(once[2]?.role).toBe("user");
+            expect(typeof once[2]?.content === "string" && once[2].content.includes("<system_notice>")).toBe(true);
+
+            const twice = appendConvergenceNotice(once);
+            expect(twice).toHaveLength(3);
+        });
+    });
+
+    describe("applyHysteresisWindow", () => {
+        it("should preserve history prefix until exceeding maxMessages, then advance once to keepMessages", () => {
+            const anchors = new Map<string, string>();
+            const makeDocs = (count: number) =>
+                Array.from({ length: count }, (_, idx) => ({ _id: `m${idx + 1}` }));
+
+            // Cold start with 4 messages (<= keep=4, max=6): anchors at m1
+            const t1 = applyHysteresisWindow("room:1", makeDocs(4), { maxMessages: 6, keepMessages: 4, anchors });
+            expect(t1.map((d) => d._id)).toEqual(["m1", "m2", "m3", "m4"]);
+
+            // Next turn has 6 messages (== max=6): keeps exact m1..m6 prefix
+            const t2 = applyHysteresisWindow("room:1", makeDocs(6), { maxMessages: 6, keepMessages: 4, anchors });
+            expect(t2.map((d) => d._id)).toEqual(["m1", "m2", "m3", "m4", "m5", "m6"]);
+
+            // Next turn has 8 messages (> max=6, simulated DB fetch of newest max+1 = 7 docs: m2..m8)
+            const t3 = applyHysteresisWindow("room:1", makeDocs(8).slice(-7), {
+                maxMessages: 6,
+                keepMessages: 4,
+                anchors,
+            });
+            expect(t3.map((d) => d._id)).toEqual(["m5", "m6", "m7", "m8"]);
+
+            // Subsequent turn has 10 messages (DB fetch newest 7: m4..m10): keeps m5..m10 prefix!
+            const t4 = applyHysteresisWindow("room:1", makeDocs(10).slice(-7), {
+                maxMessages: 6,
+                keepMessages: 4,
+                anchors,
+            });
+            expect(t4.map((d) => d._id)).toEqual(["m5", "m6", "m7", "m8", "m9", "m10"]);
         });
     });
 });
