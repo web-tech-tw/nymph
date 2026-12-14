@@ -26,25 +26,48 @@ const LINE_MAX_REPLY_MESSAGES = 5;
 const DEFAULT_LINE_SOFT_DEADLINE_MS = 35_000;
 const DEFAULT_LINE_HARD_DEADLINE_MS = 52_000;
 
-const LINE_MENTION_PREFIX_REGEX = /^(?:@?(?:nymph|寧芙)[,，:：\s]*)/i;
-
-interface CachedProfile {
-    displayName: string;
-    expiresAt: number;
+function isLineGroupMentionRequired(): boolean {
+    return Bun.env.LINE_GROUP_REQUIRE_MENTION !== "false";
 }
 
-export function stripLineGroupMention(text: string): { matched: boolean; content: string } {
+export function stripLineGroupMention(
+    text: string,
+    mention?: webhook.Mention,
+): { matched: boolean; content: string } {
     const trimmed = text.trim();
     if (parseSlashCommand(trimmed)) {
         return { matched: true, content: trimmed };
     }
-    if (LINE_MENTION_PREFIX_REGEX.test(trimmed)) {
-        return {
-            matched: true,
-            content: trimmed.replace(LINE_MENTION_PREFIX_REGEX, "").trim(),
-        };
+
+    const selfMentions = (mention?.mentionees ?? [])
+        .filter(
+            (m): m is webhook.UserMentionee =>
+                m.type === "user" &&
+                m.isSelf === true &&
+                m.index >= 0 &&
+                m.length > 0 &&
+                m.index + m.length <= text.length,
+        )
+        .sort((a, b) => b.index - a.index);
+
+    if (selfMentions.length === 0) {
+        return { matched: false, content: trimmed };
     }
-    return { matched: false, content: trimmed };
+
+    let stripped = text;
+    for (const m of selfMentions) {
+        stripped = stripped.slice(0, m.index) + stripped.slice(m.index + m.length);
+    }
+
+    return {
+        matched: true,
+        content: stripped.trim(),
+    };
+}
+
+interface CachedProfile {
+    displayName: string;
+    expiresAt: number;
 }
 
 export class LineProvider implements BasePlatformProvider {
@@ -244,9 +267,8 @@ export class LineProvider implements BasePlatformProvider {
             if (!content) return;
 
             const isGroupOrRoom = event.source?.type === "group" || event.source?.type === "room";
-            const requireMention = Bun.env.LINE_GROUP_REQUIRE_MENTION === "true";
-            if (isGroupOrRoom && requireMention) {
-                const { matched, content: stripped } = stripLineGroupMention(content);
+            if (isGroupOrRoom && isLineGroupMentionRequired()) {
+                const { matched, content: stripped } = stripLineGroupMention(textMessage.text, textMessage.mention);
                 if (!matched || !stripped) return;
                 content = stripped;
             }
@@ -300,7 +322,7 @@ export class LineProvider implements BasePlatformProvider {
 
         case "image": {
             const isGroupOrRoom = event.source?.type === "group" || event.source?.type === "room";
-            if (isGroupOrRoom && Bun.env.LINE_GROUP_REQUIRE_MENTION === "true") {
+            if (isGroupOrRoom && isLineGroupMentionRequired()) {
                 return;
             }
 

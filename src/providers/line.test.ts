@@ -27,15 +27,115 @@ function createMockClient() {
 }
 
 describe("LineProvider", () => {
-    test("stripLineGroupMention matches mention prefixes and supported commands only", () => {
-        expect(stripLineGroupMention("@Nymph hello")).toEqual({ matched: true, content: "hello" });
-        expect(stripLineGroupMention("寧芙，你好")).toEqual({ matched: true, content: "你好" });
+    test("stripLineGroupMention matches mention.mentionees (isSelf) and supported commands only", () => {
+        expect(
+            stripLineGroupMention("@Nymph hello", {
+                mentionees: [{ type: "user", index: 0, length: 6, isSelf: true }],
+            }),
+        ).toEqual({ matched: true, content: "hello" });
+        expect(
+            stripLineGroupMention("hi @Nymph, how are you?", {
+                mentionees: [{ type: "user", index: 3, length: 6, isSelf: true }],
+            }),
+        ).toEqual({ matched: true, content: "hi , how are you?" });
+        expect(
+            stripLineGroupMention("@OtherUser hello", {
+                mentionees: [{ type: "user", index: 0, length: 10, isSelf: false }],
+            }),
+        ).toEqual({ matched: false, content: "@OtherUser hello" });
+        expect(stripLineGroupMention("@Nymph hello")).toEqual({ matched: false, content: "@Nymph hello" });
+        expect(stripLineGroupMention("寧芙，你好")).toEqual({ matched: false, content: "寧芙，你好" });
         expect(stripLineGroupMention("/help")).toEqual({ matched: true, content: "/help" });
         expect(stripLineGroupMention("/etc/nginx/nginx.conf")).toEqual({
             matched: false,
             content: "/etc/nginx/nginx.conf",
         });
         expect(stripLineGroupMention("unrelated chat")).toEqual({ matched: false, content: "unrelated chat" });
+    });
+
+    test("requires mention by default in LINE group chats and respects LINE_GROUP_REQUIRE_MENTION=false", async () => {
+        const prev = Bun.env.LINE_GROUP_REQUIRE_MENTION;
+        delete Bun.env.LINE_GROUP_REQUIRE_MENTION;
+
+        try {
+            const mockApi = createMockClient();
+            const provider = new LineProvider({ token: "test-token", secret: "" });
+            provider.setClient(mockApi.client);
+
+            const received: string[] = [];
+            provider.onMessage(async (ctx) => {
+                received.push(ctx.content);
+                await ctx.reply("ok");
+            });
+
+            // Unmentioned group message is ignored by default
+            await provider.handleWebhookPayload(
+                JSON.stringify({
+                    events: [
+                        {
+                            type: "message",
+                            webhookEventId: "evt-grp-1",
+                            replyToken: "tok-grp-1",
+                            source: { type: "group", groupId: "G1", userId: "U1" },
+                            message: { type: "text", id: "m-grp-1", text: "都十幾年了" },
+                        },
+                    ],
+                }),
+                null,
+                { awaitCompletion: true },
+            );
+            expect(received).toEqual([]);
+
+            // Mentioned group message via mention.mentionees is processed
+            await provider.handleWebhookPayload(
+                JSON.stringify({
+                    events: [
+                        {
+                            type: "message",
+                            webhookEventId: "evt-grp-2",
+                            replyToken: "tok-grp-2",
+                            source: { type: "group", groupId: "G1", userId: "U1" },
+                            message: {
+                                type: "text",
+                                id: "m-grp-2",
+                                text: "@Nymph 你好",
+                                mention: {
+                                    mentionees: [{ type: "user", index: 0, length: 6, isSelf: true }],
+                                },
+                            },
+                        },
+                    ],
+                }),
+                null,
+                { awaitCompletion: true },
+            );
+            expect(received).toEqual(["你好"]);
+
+            // Opt-out via LINE_GROUP_REQUIRE_MENTION="false"
+            Bun.env.LINE_GROUP_REQUIRE_MENTION = "false";
+            await provider.handleWebhookPayload(
+                JSON.stringify({
+                    events: [
+                        {
+                            type: "message",
+                            webhookEventId: "evt-grp-3",
+                            replyToken: "tok-grp-3",
+                            source: { type: "group", groupId: "G1", userId: "U1" },
+                            message: { type: "text", id: "m-grp-3", text: "hi all" },
+                        },
+                    ],
+                }),
+                null,
+                { awaitCompletion: true },
+            );
+            expect(received).toEqual(["你好", "hi all"]);
+        } finally {
+            if (prev === undefined) {
+                delete Bun.env.LINE_GROUP_REQUIRE_MENTION;
+            } else {
+                Bun.env.LINE_GROUP_REQUIRE_MENTION = prev;
+            }
+        }
     });
 
     test("uses replyMessage exclusively, deduplicates webhookEventId, and sets deadlines", async () => {
