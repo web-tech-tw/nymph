@@ -67,7 +67,7 @@ describe("Text Utilities", () => {
                 expect(fences.length % 2).toBe(0);
             }
             expect(chunks[0]).toContain("```python");
-            expect(chunks[1].startsWith("```python\n")).toBe(true);
+            expect(chunks[1]?.startsWith("```python\n")).toBe(true);
             expect(chunks.at(-1)?.endsWith("結尾文字")).toBe(true);
         });
     });
@@ -121,7 +121,7 @@ describe("Text Utilities", () => {
             const resNull = normalizeAndTruncateMcpResult(null);
             expect(typeof resNull).toBe("object");
             expect("content" in resNull).toBe(true);
-            expect(resNull.content[0].text).toBe("");
+            expect(resNull.content[0]?.text).toBe("");
 
             const resUndef = normalizeAndTruncateMcpResult(undefined);
             expect(typeof resUndef).toBe("object");
@@ -134,14 +134,14 @@ describe("Text Utilities", () => {
             expect(typeof res).toBe("object");
             expect("content" in res).toBe(true);
             expect(Array.isArray(res.content)).toBe(true);
-            expect(res.content[0].text).toBe("hello raw output");
+            expect(res.content[0]?.text).toBe("hello raw output");
         });
 
         test("wraps numbers and primitives into valid MCP content object", () => {
             const res = normalizeAndTruncateMcpResult(12345, 100);
             expect(typeof res).toBe("object");
             expect("content" in res).toBe(true);
-            expect(res.content[0].text).toBe("12345");
+            expect(res.content[0]?.text).toBe("12345");
         });
 
         test("preserves existing MCP CallToolResult structure and truncates inner text", () => {
@@ -157,8 +157,8 @@ describe("Text Utilities", () => {
             expect("content" in res).toBe(true);
             expect(res.isError).toBe(false);
             expect(res.content.length).toBe(2);
-            expect(res.content[0].text).toContain("[輸出已省略");
-            expect(res.content[1].type).toBe("image");
+            expect(res.content[0]?.text).toContain("[輸出已省略");
+            expect(res.content[1]?.type).toBe("image");
         });
     });
 
@@ -169,7 +169,7 @@ describe("Text Utilities", () => {
             expect(typeof res).toBe("object");
             expect("content" in res).toBe(true);
             expect(Array.isArray(res.content)).toBe(true);
-            expect(res.content[0].text.length).toBeLessThan(1000);
+            expect(res.content[0]?.text.length).toBeLessThan(1000);
         });
     });
 

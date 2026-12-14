@@ -53,21 +53,6 @@ export function getActiveToolRegistry(sessionId?: string): ToolSet {
     };
 }
 
-export const defaultTools: ToolSet = {
-    currentDateTime: toolCurrentDateTime(),
-    knowledgeDocs: toolKnowledgeDocs(),
-    searchChatHistory: toolSearchChatHistory(),
-    readReceivedImage: toolReadReceivedImage(),
-    hackerNews: toolHackerNews(),
-    codeExecution: toolCodeExecution(),
-    listSkills: toolListSkills(),
-    readSkill: toolReadSkill(),
-    harness: toolHarness(() => activeToolRegistry),
-    discoverTools: toolDiscoverTools(() => activeToolRegistry),
-    getToolInfo: toolGetToolInfo(() => activeToolRegistry),
-    inspectMcpServers: toolInspectMcpServers(),
-};
-
 /**
  * Load default built-in tools merged with configured MCP server tools and perception meta-tools.
  */

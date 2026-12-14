@@ -13,7 +13,25 @@ import { getActiveToolRegistry } from "./tools";
 import { listSkills, buildSkillsPrompt } from "../skills/manager";
 
 const CONVERGENCE_SYSTEM_NOTICE =
-    "\n\n<system_notice>回覆時限即將到達，請立即停止呼叫任何工具，直接根據目前掌握的資訊整理出完整、精簡且實用的最終回覆。</system_notice>";
+    "<system_notice>回覆時限即將到達，請立即停止呼叫任何工具，直接根據目前掌握的資訊整理出完整、精簡且實用的最終回覆。</system_notice>";
+
+/**
+ * Appends a transient convergence notice at the tail of the message list
+ * without mutating system instructions, preserving prefix prompt caches.
+ */
+export function appendConvergenceNotice(messages: ModelMessage[]): ModelMessage[] {
+    const last = messages[messages.length - 1];
+    if (last?.role === "user" && typeof last.content === "string" && last.content.includes(CONVERGENCE_SYSTEM_NOTICE)) {
+        return messages;
+    }
+    return [
+        ...messages,
+        {
+            role: "user",
+            content: CONVERGENCE_SYSTEM_NOTICE,
+        } as ModelMessage,
+    ];
+}
 
 export const EMPTY_RESPONSE_FALLBACK = "我剛剛走神了一下，可以再說一次嗎？";
 
@@ -82,11 +100,11 @@ export function estimateMessageTokens(message: ModelMessage): number {
                 total += estimateTokens(part.text);
             } else if ("image" in part) {
                 total += 1600;
-            } else if ("args" in part) {
-                total += estimateTokens(JSON.stringify(part.args ?? {}));
-            } else if ("result" in part) {
-                const res = typeof part.result === "string" ? part.result : JSON.stringify(part.result ?? {});
-                total += estimateTokens(res);
+            } else if ("input" in part) {
+                total += estimateTokens(JSON.stringify(part.input ?? {}));
+            } else if ("output" in part) {
+                const out = typeof part.output === "string" ? part.output : JSON.stringify(part.output ?? {});
+                total += estimateTokens(out);
             } else {
                 total += estimateTokens(JSON.stringify(part));
             }
@@ -109,7 +127,8 @@ export function pruneMessagesForBudget(messages: ModelMessage[], budget: number)
     const nonSystemMessages = messages.filter((m) => m.role !== "system");
     const remainingBudget = budget - systemTokens;
     if (remainingBudget <= 0 || nonSystemMessages.length === 0) {
-        return [...systemMessages, nonSystemMessages[nonSystemMessages.length - 1]].filter(Boolean);
+        const lastNonSystem = nonSystemMessages[nonSystemMessages.length - 1];
+        return lastNonSystem ? [...systemMessages, lastNonSystem] : [...systemMessages];
     }
 
     const totalNonSystemTokens = nonSystemMessages.reduce((sum, m) => sum + estimateMessageTokens(m), 0);
@@ -125,12 +144,15 @@ export function pruneMessagesForBudget(messages: ModelMessage[], budget: number)
         if (msg.role === "tool" && Array.isArray(msg.content)) {
             const newContent = msg.content.map((part) => {
                 if (part.type === "tool-result") {
-                    const resStr = typeof part.result === "string" ? part.result : JSON.stringify(part.result ?? {});
-                    const est = estimateTokens(resStr);
+                    const outStr = typeof part.output === "string" ? part.output : JSON.stringify(part.output ?? {});
+                    const est = estimateTokens(outStr);
                     if (est > 50) {
                         return {
                             ...part,
-                            result: `[輸出已省略，原約 ${est} tokens]`,
+                            output: {
+                                type: "text" as const,
+                                value: `[輸出已省略，原約 ${est} tokens]`,
+                            },
                         };
                     }
                 }
@@ -152,6 +174,7 @@ export function pruneMessagesForBudget(messages: ModelMessage[], budget: number)
 
     for (let i = 0; i < compressedNonSystem.length; i++) {
         const msg = compressedNonSystem[i];
+        if (!msg) continue;
         if (msg.role === "user") {
             if (currentUnit.length > 0) {
                 units.push(currentUnit);
@@ -172,6 +195,7 @@ export function pruneMessagesForBudget(messages: ModelMessage[], budget: number)
 
     for (let i = units.length - 1; i >= 0; i--) {
         const unit = units[i];
+        if (!unit) continue;
         const unitTokens = unit.reduce((sum, m) => sum + estimateMessageTokens(m), 0);
         if (keptUnits.length === 0 || accumulatedTokens + unitTokens <= remainingBudget) {
             keptUnits.unshift(unit);
@@ -249,7 +273,6 @@ export async function handleChatError(
 
 export class Chat implements ChatAgent {
     private agent: ToolLoopAgent;
-    private baseInstructions: string;
     private currentSoftDeadline: number | undefined;
     private convergenceTriggered = false;
     public lastTurnMetadata: ReplyMetadata = {};
@@ -260,8 +283,6 @@ export class Chat implements ChatAgent {
         const safety = Number(Bun.env.MODEL_SAFETY_MARGIN) || 8_192;
         const budget = contextLimit - maxOutput - safety;
         const maxSteps = params.maxSteps ?? (Number(Bun.env.AGENT_MAX_STEPS) || 10);
-
-        this.baseInstructions = params.instructions;
 
         this.agent = new ToolLoopAgent({
             model: params.model,
@@ -280,10 +301,10 @@ export class Chat implements ChatAgent {
                     }
                     // Keep tools defined (omit activeTools: []) so strict providers like Mistral
                     // do not reject requests whose history already contains tool_calls/tool messages.
+                    // Never mutate system instructions here so prefix prompt caches stay intact.
                     return {
-                        messages: prunedMessages,
+                        messages: appendConvergenceNotice(prunedMessages),
                         toolChoice: "none",
-                        instructions: `${this.baseInstructions}${CONVERGENCE_SYSTEM_NOTICE}`,
                     };
                 }
                 return {
@@ -308,7 +329,7 @@ export class Chat implements ChatAgent {
     private async buildMessages(ctx: ChatContext, options?: ReplyMessageOptions): Promise<ModelMessage[]> {
         const sessionId = `${ctx.platformName}:${ctx.roomId}`;
         const stateless = Boolean(options?.stateless ?? ctx.stateless);
-        const historyLimit = options?.aggressivePrune ? 2 : 20;
+        const historyLimit = options?.aggressivePrune ? 2 : undefined;
         const historyMessages = stateless ? [] : await getHistoryMessages(sessionId, historyLimit);
 
         let userContent: ModelMessage["content"] = this.buildContext(ctx);

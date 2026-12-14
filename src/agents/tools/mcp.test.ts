@@ -205,7 +205,7 @@ disallowed_tools = ["tool_a"]
             ];
 
             const tools = await loadMcpTools(configs);
-            const wrappedTool = tools.test_mcp_tool_primitive as {
+            const wrappedTool = tools.test_mcp_tool_primitive as unknown as {
                 execute: (args: Record<string, unknown>, options?: { toolCallId?: string }) => Promise<unknown>;
                 toModelOutput: (options: { output: unknown }) => { type: string; value?: unknown };
             };
@@ -252,7 +252,7 @@ disallowed_tools = ["tool_a"]
             ];
 
             const tools = await loadMcpTools(configs);
-            const wrappedTool = tools.test_mcp_tool_fail as {
+            const wrappedTool = tools.test_mcp_tool_fail as unknown as {
                 execute: (args: Record<string, unknown>, options?: { toolCallId?: string }) => Promise<unknown>;
             };
 

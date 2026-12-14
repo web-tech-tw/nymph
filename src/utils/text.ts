@@ -32,14 +32,14 @@ function updateFenceState(line: string, current: FenceState | null): FenceState 
     const trimmed = line.trim();
     if (!current) {
         const openMatch = /^(`{3,})([^`]*)$/.exec(trimmed);
-        if (openMatch) {
+        if (openMatch?.[1]) {
             return { marker: openMatch[1], header: trimmed };
         }
         return null;
     }
 
     const closeMatch = /^(`{3,})$/.exec(trimmed);
-    if (closeMatch && closeMatch[1].length >= current.marker.length) {
+    if (closeMatch?.[1] && closeMatch[1].length >= current.marker.length) {
         return null;
     }
     return current;

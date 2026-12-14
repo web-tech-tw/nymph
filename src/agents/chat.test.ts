@@ -9,10 +9,12 @@ import {
     stripReasoningContentFromMessages,
     estimateMessageTokens,
     pruneMessagesForBudget,
+    appendConvergenceNotice,
     handleChatError,
     getPlatformFormattingInstructions,
     resolveChatModelName,
 } from "./chat";
+import { applyHysteresisWindow } from "../databases/models/message";
 
 describe("createChatAgent", () => {
     it("should instantiate Chat with OpenAI-compatible provider", async () => {
@@ -97,7 +99,7 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
             role: "assistant",
             content: [
                 { type: "text", text: "calling tool" },
-                { type: "tool-call", toolCallId: "call_1", toolName: "search", args: { q: "test" } },
+                { type: "tool-call", toolCallId: "call_1", toolName: "search", input: { q: "test" } },
             ],
         };
         expect(estimateMessageTokens(multiPartMsg)).toBeGreaterThan(0);
@@ -120,11 +122,11 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
             { role: "user", content: "call tool" },
             {
                 role: "assistant",
-                content: [{ type: "tool-call", toolCallId: "c1", toolName: "scrape", args: {} }],
+                content: [{ type: "tool-call", toolCallId: "c1", toolName: "scrape", input: {} }],
             },
             {
                 role: "tool",
-                content: [{ type: "tool-result", toolCallId: "c1", toolName: "scrape", result: longOutput }],
+                content: [{ type: "tool-result", toolCallId: "c1", toolName: "scrape", output: { type: "text", value: longOutput } }],
             },
             { role: "assistant", content: "tool finished" },
             { role: "user", content: "new question" },
@@ -135,13 +137,13 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
         const pruned = pruneMessagesForBudget(messages, budget);
 
         expect(pruned.length).toBeGreaterThan(0);
-        expect(pruned[0].role).toBe("system");
+        expect(pruned[0]?.role).toBe("system");
 
         // The tool result should have been compressed to omit text
         const toolMsg = pruned.find((m) => m.role === "tool");
         if (toolMsg && Array.isArray(toolMsg.content)) {
-            const part = toolMsg.content[0] as { type: string; result?: unknown };
-            expect(typeof part.result === "string" && part.result.includes("[輸出已省略")).toBe(true);
+            const part = toolMsg.content[0] as { type: string; output?: { type: string; value?: string } };
+            expect(part.output?.value?.includes("[輸出已省略")).toBe(true);
         }
     });
 
@@ -151,21 +153,21 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
             { role: "user", content: "turn 1" },
             {
                 role: "assistant",
-                content: [{ type: "tool-call", toolCallId: "c1", toolName: "tool1", args: {} }],
+                content: [{ type: "tool-call", toolCallId: "c1", toolName: "tool1", input: {} }],
             },
             {
                 role: "tool",
-                content: [{ type: "tool-result", toolCallId: "c1", toolName: "tool1", result: "ok" }],
+                content: [{ type: "tool-result", toolCallId: "c1", toolName: "tool1", output: { type: "text", value: "ok" } }],
             },
             { role: "assistant", content: "turn 1 answer" },
             { role: "user", content: "turn 2" },
             {
                 role: "assistant",
-                content: [{ type: "tool-call", toolCallId: "c2", toolName: "tool2", args: {} }],
+                content: [{ type: "tool-call", toolCallId: "c2", toolName: "tool2", input: {} }],
             },
             {
                 role: "tool",
-                content: [{ type: "tool-result", toolCallId: "c2", toolName: "tool2", result: "ok" }],
+                content: [{ type: "tool-result", toolCallId: "c2", toolName: "tool2", output: { type: "text", value: "ok" } }],
             },
             { role: "assistant", content: "turn 2 answer" },
         ];
@@ -175,7 +177,7 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
         const pruned = pruneMessagesForBudget(messages, budget);
 
         // System message must remain
-        expect(pruned[0].role).toBe("system");
+        expect(pruned[0]?.role).toBe("system");
 
         // Must NOT have orphaned tool-result or orphaned tool-call
         const toolCalls = new Set<string>();
@@ -289,6 +291,56 @@ describe("pruneMessagesForBudget & estimateMessageTokens", () => {
                     visionModel: "",
                 }),
             ).toBe("main-model");
+        });
+    });
+
+    describe("appendConvergenceNotice", () => {
+        it("should append a transient tail user notice without mutating input and avoid duplicates", () => {
+            const base: ModelMessage[] = [
+                { role: "user", content: "find latest release" },
+                { role: "assistant", content: "checking..." },
+            ];
+
+            const once = appendConvergenceNotice(base);
+            expect(base).toHaveLength(2);
+            expect(once).toHaveLength(3);
+            expect(once[2]?.role).toBe("user");
+            expect(typeof once[2]?.content === "string" && once[2].content.includes("<system_notice>")).toBe(true);
+
+            const twice = appendConvergenceNotice(once);
+            expect(twice).toHaveLength(3);
+        });
+    });
+
+    describe("applyHysteresisWindow", () => {
+        it("should preserve history prefix until exceeding maxMessages, then advance once to keepMessages", () => {
+            const anchors = new Map<string, string>();
+            const makeDocs = (count: number) =>
+                Array.from({ length: count }, (_, idx) => ({ _id: `m${idx + 1}` }));
+
+            // Cold start with 4 messages (<= keep=4, max=6): anchors at m1
+            const t1 = applyHysteresisWindow("room:1", makeDocs(4), { maxMessages: 6, keepMessages: 4, anchors });
+            expect(t1.map((d) => d._id)).toEqual(["m1", "m2", "m3", "m4"]);
+
+            // Next turn has 6 messages (== max=6): keeps exact m1..m6 prefix
+            const t2 = applyHysteresisWindow("room:1", makeDocs(6), { maxMessages: 6, keepMessages: 4, anchors });
+            expect(t2.map((d) => d._id)).toEqual(["m1", "m2", "m3", "m4", "m5", "m6"]);
+
+            // Next turn has 8 messages (> max=6, simulated DB fetch of newest max+1 = 7 docs: m2..m8)
+            const t3 = applyHysteresisWindow("room:1", makeDocs(8).slice(-7), {
+                maxMessages: 6,
+                keepMessages: 4,
+                anchors,
+            });
+            expect(t3.map((d) => d._id)).toEqual(["m5", "m6", "m7", "m8"]);
+
+            // Subsequent turn has 10 messages (DB fetch newest 7: m4..m10): keeps m5..m10 prefix!
+            const t4 = applyHysteresisWindow("room:1", makeDocs(10).slice(-7), {
+                maxMessages: 6,
+                keepMessages: 4,
+                anchors,
+            });
+            expect(t4.map((d) => d._id)).toEqual(["m5", "m6", "m7", "m8", "m9", "m10"]);
         });
     });
 });
