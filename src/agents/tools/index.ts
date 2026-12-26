@@ -68,6 +68,7 @@ export async function getAllTools(
         searchChatHistory: toolSearchChatHistory(),
         readReceivedImage: toolReadReceivedImage(),
         hackerNews: toolHackerNews(),
+        codeExecution: toolCodeExecution(),
         listSkills: toolListSkills(),
         readSkill: toolReadSkill(),
         harness: toolHarness(() => activeToolRegistry),
